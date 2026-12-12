@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Kitchen Rush — Cooking Edition</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family: 'Segoe UI', system-ui, sans-serif; color:#fff; user-select:none; }
+  #game { position:absolute; inset:0; }
+  canvas { display:block; width:100%; height:100%; image-rendering: pixelated; cursor: crosshair; }
+
+  .overlay {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background: radial-gradient(ellipse at center, rgba(30,15,5,0.92), rgba(0,0,0,0.98));
+    z-index:100; text-align:center; padding:20px;
+  }
+  .overlay.hidden { display:none; pointer-events:none; }
+  .title {
+    font-size: clamp(40px, 8vw, 100px); font-weight:900; letter-spacing:6px;
+    background: linear-gradient(180deg, #ffd27a 0%, #ff8a3d 50%, #c0392b 100%);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    margin-bottom: 10px;
+    filter: drop-shadow(0 4px 20px rgba(255,107,53,0.3));
+  }
+  .subtitle { color:#bbb; font-size:17px; margin-bottom:30px; max-width:560px; line-height:1.7; }
+  .btn {
+    padding: 16px 50px; font-size:20px; font-weight:800; letter-spacing:2px;
+    background: linear-gradient(180deg, #ff8a3d, #c0392b); color:#fff;
+    border:none; border-radius:10px; cursor:pointer; text-transform:uppercase;
+    box-shadow: 0 8px 30px rgba(255,107,53,0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+    transition: transform 0.15s, box-shadow 0.15s;
+    margin: 5px;
+  }
+  .btn:hover { transform: translateY(-3px); box-shadow: 0 14px 40px rgba(255,107,53,0.7); }
+  .btn:active { transform: translateY(0); }
+  .btn.green { background: linear-gradient(180deg, #4ecdc4, #1e8449); box-shadow: 0 8px 30px rgba(78,205,196,0.5), inset 0 1px 0 rgba(255,255,255,0.3); }
+  .btn.green:hover { box-shadow: 0 14px 40px rgba(78,205,196,0.7); }
+  .btn.gold { background: linear-gradient(180deg, #ffd27a, #ff8a3d); box-shadow: 0 8px 30px rgba(255,210,122,0.5), inset 0 1px 0 rgba(255,255,255,0.3); }
+  .controls {
+    margin-top: 30px; color:#999; font-size:14px; line-height:2;
+    background: rgba(255,255,255,0.04); padding:20px 30px; border-radius:12px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .controls b { color:#ffb347; }
+  .result-title { font-size: 60px; font-weight:900; margin-bottom:10px; letter-spacing:4px; }
+  .result-title.win { background: linear-gradient(180deg,#7fffd4,#20b2aa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .result-title.lose { background: linear-gradient(180deg,#ff6b6b,#c0392b); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .result-stats { font-size:20px; color:#ccc; margin:20px 0; line-height:2; }
+  .result-stats span { color:#ffb347; font-weight:700; }
+  .stars { font-size:60px; margin:10px 0 20px; letter-spacing:14px; }
+  .star { color:#333; }
+  .star.on { color:#ffb347; text-shadow: 0 0 25px rgba(255,179,71,0.7); }
+  .reason { color:#ff8888; font-size:17px; margin-bottom:20px; font-style:italic; }
+  .logo-emoji { font-size: 100px; margin-bottom: 10px; filter: drop-shadow(0 0 30px rgba(255,107,53,0.5)); }
+
+  /* HUD */
+  #hud {
+    position:absolute; inset:0; pointer-events:none; z-index:10;
+    display:none;
+  }
+  #hud.active { display:block; }
+
+  .hud-top {
+    position:absolute; top:0; left:0; right:0; height:70px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.85), rgba(0,0,0,0));
+    display:flex; align-items:center; padding:0 20px; gap:20px;
+    font-weight:700; font-size:20px;
+  }
+  .hud-stat { display:flex; align-items:center; gap:8px; }
+  .hud-stat .icon { font-size:24px; }
+  .hud-stat .val { font-size:22px; }
+  .hud-stat.time .val { color:#fff; }
+  .hud-stat.time.urgent .val { color:#ff4757; animation: pulse 0.5s infinite; }
+  .hud-stat.score .val { color:#ffb347; }
+  .hud-stat.rep .val { color:#4ecdc4; }
+  .hud-stat.rep.low .val { color:#ff4757; }
+  .hud-stat.combo .val { color:#ffdd55; }
+  .hud-stat.goal { margin-left:auto; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+  /* Orders panel */
+  .orders-panel {
+    position:absolute; top:80px; right:15px; width:260px;
+    display:flex; flex-direction:column; gap:8px;
+    max-height: calc(100vh - 300px); overflow-y:auto;
+  }
+  .order-card {
+    background: rgba(20,20,30,0.85);
+    border: 2px solid #ffb347;
+    border-radius: 10px;
+    padding: 10px;
+    pointer-events:auto;
+    cursor:pointer;
+    transition: all 0.2s;
+  }
+  .order-card:hover { transform: translateX(-3px); border-color:#ffdd55; }
+  .order-card.selected { border-color:#55ffdd; box-shadow: 0 0 20px rgba(85,255,221,0.4); background: rgba(30,40,50,0.9); }
+  .order-card.urgent { border-color:#ffaa55; background: rgba(60,30,10,0.9); }
+  .order-card.critical { border-color:#ff4757; background: rgba(80,15,15,0.9); animation: pulse 0.5s infinite; }
+  .order-head { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .order-icon { font-size:32px; }
+  .order-name { font-weight:700; font-size:16px; flex:1; }
+  .order-time { font-size:14px; font-weight:700; color:#4ecdc4; }
+  .order-card.urgent .order-time { color:#ffaa55; }
+  .order-card.critical .order-time { color:#ff4757; }
+  .order-ings { font-size:11px; color:#ccc; margin-bottom:6px; }
+  .order-bar { height:4px; background:#111; border-radius:2px; overflow:hidden; }
+  .order-bar-fill { height:100%; background: linear-gradient(90deg, #4ecdc4, #7fffd4); transition: width 0.3s; }
+  .order-card.urgent .order-bar-fill { background: linear-gradient(90deg, #ffaa55, #ffdd55); }
+  .order-card.critical .order-bar-fill { background: linear-gradient(90deg, #ff4757, #ff8888); }
+
+  /* Bottom assembly area */
+  .assembly-area {
+    position:absolute; bottom:0; left:0; right:0;
+    background: linear-gradient(0deg, rgba(0,0,0,0.95) 60%, rgba(0,0,0,0));
+    padding: 15px 20px 20px;
+    pointer-events:auto;
+  }
+  .assembly-row {
+    display:flex; align-items:center; gap:15px; margin-bottom:12px;
+  }
+  .current-order {
+    flex:1;
+    background: rgba(30,40,50,0.9);
+    border: 2px solid #55ffdd;
+    border-radius: 10px;
+    padding: 10px 15px;
+    min-height: 70px;
+    display:flex; align-items:center; gap:15px;
+  }
+  .current-order.empty { border-color:#555; opacity:0.6; }
+  .current-order .label { color:#888; font-size:13px; }
+  .current-order .recipe-ings { display:flex; gap:6px; flex-wrap:wrap; flex:1; }
+  .recipe-ing {
+    width:44px; height:44px; border-radius:8px;
+    background: rgba(0,0,0,0.5);
+    border: 2px solid #444;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px;
+    position:relative;
+    transition: all 0.2s;
+  }
+  .recipe-ing.added { border-color:#55ffdd; background: rgba(85,255,221,0.2); box-shadow: 0 0 10px rgba(85,255,221,0.4); }
+  .recipe-ing .check { position:absolute; top:-5px; right:-5px; background:#55ffdd; color:#000; width:18px; height:18px; border-radius:50%; font-size:12px; font-weight:900; display:flex; align-items:center; justify-content:center; }
+
+  .cook-btn {
+    padding: 12px 30px; font-size:16px; font-weight:800; letter-spacing:1px;
+    background: linear-gradient(180deg, #4ecdc4, #1e8449); color:#fff;
+    border:none; border-radius:8px; cursor:pointer; text-transform:uppercase;
+    box-shadow: 0 4px 15px rgba(78,205,196,0.4);
+    transition: all 0.15s;
+  }
+  .cook-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(78,205,196,0.6); }
+  .cook-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+  /* Ingredients shelf */
+  .ingredients-shelf {
+    display:flex; gap:8px; flex-wrap:wrap; justify-content:center;
+    padding: 10px; background: rgba(40,30,20,0.6); border-radius:10px;
+    border: 1px solid rgba(255,179,71,0.2);
+  }
+  .ing-btn {
+    width:70px; height:70px;
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #555;
+    border-radius: 10px;
+    cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition: all 0.15s;
+    position:relative;
+    pointer-events:auto;
+  }
+  .ing-btn:hover { border-color:#ffb347; transform: translateY(-3px); }
+  .ing-btn:active { transform: translateY(0); }
+  .ing-btn .emoji { font-size:28px; }
+  .ing-btn .name { font-size:9px; color:#ccc; margin-top:2px; }
+  .ing-btn.cooked { border-color:#ff8a3d; background: rgba(120,50,20,0.6); }
+  .ing-btn.cooked::after {
+    content:'✓'; position:absolute; top:2px; right:4px;
+    color:#55ffdd; font-weight:900; font-size:12px;
+  }
+  .ing-btn.process {
+    background: linear-gradient(180deg, rgba(255,138,61,0.3), rgba(192,57,43,0.3));
+    border-color:#ff8a3d;
+  }
+  .ing-btn.process .emoji { font-size:24px; }
+  .ing-btn.process .name { color:#ffdd55; }
+
+  /* Ad button */
+  .ad-btn {
+    position:absolute; top:80px; left:15px;
+    background: linear-gradient(135deg, #ffd27a, #ff8a3d);
+    color:#000; font-weight:900; font-size:14px;
+    padding: 10px 16px; border-radius: 10px;
+    cursor:pointer; pointer-events:auto;
+    box-shadow: 0 4px 15px rgba(255,138,61,0.5);
+    border: 2px solid #fff;
+    animation: adPulse 2s infinite;
+    z-index:20;
+  }
+  @keyframes adPulse {
+    0%,100% { transform: scale(1); }
+    50% { transform: scale(1.05); box-shadow: 0 6px 25px rgba(255,138,61,0.8); }
+  }
+  .ad-btn:hover { transform: scale(1.08); }
+  .ad-btn .bonus { display:block; font-size:10px; color:#c0392b; margin-top:2px; }
+
+  /* Ad modal */
+  .ad-modal {
+    position:absolute; inset:0; z-index:200;
+    background: rgba(0,0,0,0.95);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    pointer-events:auto;
+  }
+  .ad-modal.hidden { display:none; }
+  .ad-banner {
+    width: 500px; max-width: 90vw;
+    background: linear-gradient(135deg, #ff6b35, #c0392b);
+    border-radius: 20px;
+    padding: 40px;
+    text-align:center;
+    box-shadow: 0 20px 60px rgba(255,107,53,0.5);
+    position:relative;
+    overflow:hidden;
+  }
+  .ad-banner::before {
+    content:''; position:absolute; inset:0;
+    background: repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(255,255,255,0.05) 20px, rgba(255,255,255,0.05) 40px);
+  }
+  .ad-banner > * { position:relative; }
+  .ad-label { font-size:12px; color:rgba(255,255,255,0.7); letter-spacing:3px; margin-bottom:10px; }
+  .ad-title { font-size:42px; font-weight:900; margin-bottom:10px; text-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+  .ad-desc { font-size:18px; margin-bottom:20px; opacity:0.95; }
+  .ad-emoji { font-size:80px; margin:10px 0; filter: drop-shadow(0 4px 20px rgba(0,0,0,0.5)); }
+  .ad-timer {
+    margin-top: 20px;
+    font-size:16px; color:#fff;
+  }
+  .ad-timer-bar {
+    width:300px; height:8px; background:rgba(0,0,0,0.3); border-radius:4px;
+    margin: 10px auto; overflow:hidden;
+  }
+  .ad-timer-fill {
+    height:100%; background: linear-gradient(90deg, #ffd27a, #fff);
+    width:0%; transition: width 0.1s linear;
+  }
+  .ad-reward {
+    margin-top: 20px;
+    padding: 15px 25px;
+    background: rgba(0,0,0,0.4);
+    border-radius: 10px;
+    border: 2px solid #ffd27a;
+    font-size:18px;
+    color:#ffd27a;
+    font-weight:700;
+  }
+  .ad-skip {
+    position:absolute; top:20px; right:20px;
+    background: rgba(0,0,0,0.5); color:#fff;
+    border:1px solid #fff; border-radius:20px;
+    padding: 6px 14px; font-size:12px; cursor:pointer;
+  }
+
+  /* Floating messages */
+  .float-msg {
+    position:absolute; left:50%; transform:translateX(-50%);
+    font-weight:900; font-size:24px;
+    pointer-events:none;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    animation: floatUp 2s forwards;
+    z-index:50;
+  }
+  @keyframes floatUp {
+    0% { opacity:0; transform: translate(-50%, 20px); }
+    20% { opacity:1; transform: translate(-50%, 0); }
+    80% { opacity:1; transform: translate(-50%, -40px); }
+    100% { opacity:0; transform: translate(-50%, -80px); }
+  }
+
+  /* Crosshair */
+  .crosshair {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:20px; height:20px; pointer-events:none;
+  }
+  .crosshair::before, .crosshair::after {
+    content:''; position:absolute; background: rgba(255,255,255,0.7);
+  }
+  .crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  .crosshair::after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+  .crosshair .dot {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,0.9);
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-stat time" id="statTime"><span class="icon">⏱</span><span class="val" id="valTime">3:00</span></div>
+      <div class="hud-stat score"><span class="icon">★</span><span class="val" id="valScore">0</span></div>
+      <div class="hud-stat rep" id="statRep"><span class="icon">♥</span><span class="val" id="valRep">100</span></div>
+      <div class="hud-stat combo" id="statCombo" style="display:none"><span class="icon">🔥</span><span class="val" id="valCombo">×1.0</span></div>
+      <div class="hud-stat goal"><span class="icon">📋</span><span class="val" id="valGoal">0 / 8</span></div>
+    </div>
+
+    <div class="orders-panel" id="ordersPanel"></div>
+
+    <button class="ad-btn" id="adBtn">
+      🎬 РЕКЛАМА
+      <span class="bonus">+бонус!</span>
+    </button>
+
+    <div class="crosshair"><div class="dot"></div></div>
+
+    <div class="assembly-area">
+      <div class="assembly-row">
+        <div class="current-order empty" id="currentOrder">
+          <div style="flex:1; text-align:center;">
+            <div class="label">← Выберите заказ справа, чтобы начать сборку</div>
+          </div>
+        </div>
+        <button class="cook-btn" id="cookBtn" disabled>🍽 Отдать</button>
+      </div>
+      <div class="ingredients-shelf" id="ingShelf"></div>
+    </div>
+  </div>
+
+  <!-- Ad modal -->
+  <div class="ad-modal hidden" id="adModal">
+    <div class="ad-banner" id="adBanner">
+      <div class="ad-label">РЕКЛАМА • СПОНСОР</div>
+      <div class="ad-emoji" id="adEmoji">🥤</div>
+      <div class="ad-title" id="adTitle">ENERGY CHEF</div>
+      <div class="ad-desc" id="adDesc">Заряди свою кухню энергией!</div>
+      <div class="ad-timer">
+        <div>Просмотр: <span id="adTimerText">5</span> сек</div>
+        <div class="ad-timer-bar"><div class="ad-timer-fill" id="adTimerFill"></div></div>
+      </div>
+      <div class="ad-reward" id="adReward">🎁 Ваш бонус: +30 секунд</div>
+    </div>
+    <button class="ad-skip" id="adSkip">Пропустить (без бонуса)</button>
+  </div>
+
+  <!-- Menu -->
+  <div id="menu" class="overlay">
+    <div class="logo-emoji">🍳</div>
+    <div class="title">KITCHEN RUSH</div>
+    <div class="subtitle">Ты — шеф-повар. Собирай блюда из ингредиентов, отдавай заказы, смотри рекламу за бонусы!</div>
+    <button class="btn" id="playBtn">▶ Играть</button>
+    <div class="controls">
+      <b>← →</b> или <b>мышь</b> — поворот камеры &nbsp;•&nbsp; <b>Клик</b> — выбрать заказ / ингредиент<br>
+      <b>🎬 Реклама</b> — посмотреть и получить бонус (время, очки, комбо)
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div id="pauseScreen" class="overlay hidden">
+    <div class="title" style="font-size:70px;">ПАУЗА</div>
+    <button class="btn" id="resumeBtn">Продолжить</button>
+  </div>
+
+  <!-- End -->
+  <div id="endScreen" class="overlay hidden">
+    <div class="result-title" id="resultTitle">GAME OVER</div>
+    <div class="reason" id="resultReason"></div>
+    <div class="stars" id="resultStars"></div>
+    <div class="result-stats" id="resultStats"></div>
+    <button class="btn" id="restartBtn">Играть снова</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ============================================================
+// КОНСТАНТЫ
+// ============================================================
+const MAP_W = 20, MAP_H = 16;
+const MAP = [
+  1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,1,1,1,0,1,1,1,0,0,0,1,1,1,0,1,1,1,1,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1,1,0,0,1,1,1,1,1,1,1,1,1,
+];
+const mapAt = (x,y) => (x<0||y<0||x>=MAP_W||y>=MAP_H) ? 1 : MAP[y*MAP_W+x];
+
+const RW = 480, RH = 300;
+const FOV = Math.PI / 2.7;
+const MAX_DEPTH = 20;
+
+const LEVEL_TIME = 180;
+const ORDER_TARGET = 8;
+const ORDER_TIMEOUT = 60;
+const ORDER_SPAWN_INIT = 4;
+const ORDER_SPAWN_INTERVAL = 9;
+const ORDER_MAX = 3;
+const REP_START = 100;
+const REP_FAIL_PENALTY = 20;
+
+// ============================================================
+// ИНГРЕДИЕНТЫ И РЕЦЕПТЫ
+// ============================================================
+const INGREDIENTS = {
+  bun:         { name:'Булка',    emoji:'🍞', color:'#e8b86b', dark:'#a67c3a' },
+  meat_raw:    { name:'Мясо',     emoji:'🥩', color:'#c0392b', dark:'#7a1f14', needsCook:true, cookedId:'meat_cooked' },
+  meat_cooked: { name:'Жар.мясо', emoji:'🍖', color:'#6e2c00', dark:'#3a1700', isCooked:true },
+  cheese:      { name:'Сыр',      emoji:'🧀', color:'#f4d03f', dark:'#b8941f' },
+  lettuce:     { name:'Салат',    emoji:'🥬', color:'#58d68d', dark:'#1e8449' },
+  tomato:      { name:'Помидор',  emoji:'🍅', color:'#e74c3c', dark:'#922b21' },
+  pasta_raw:   { name:'Макароны', emoji:'🍝', color:'#f5deb3', dark:'#b8941f', needsCook:true, cookedId:'pasta_cooked' },
+  pasta_cooked:{ name:'Вар.макар.',emoji:'🍜',color:'#f5c97a', dark:'#a67c3a', isCooked:true },
+  sauce:       { name:'Соус',     emoji:'🥫', color:'#e67e22', dark:'#a04000' },
+};
+
+const RECIPES = [
+  { name:'Бургер',  ing:['bun','meat_cooked','lettuce','cheese'], points:120, icon:'🍔' },
+  { name:'Салат',   ing:['lettuce','tomato','cheese'],             points:100, icon:'🥗' },
+  { name:'Сэндвич', ing:['bun','meat_cooked','lettuce'],           points:90,  icon:'🥪' },
+  { name:'Паста',   ing:['pasta_cooked','sauce','cheese'],         points:130, icon:'🍝' },
+];
+
+// ============================================================
+// CANVAS
+// ============================================================
+const canvas = document.getElementById('cv');
+const ctx = canvas.getContext('2d');
+const buf = document.createElement('canvas');
+buf.width = RW; buf.height = RH;
+const bctx = buf.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ============================================================
+// ТЕКСТУРЫ
+// ============================================================
+const TEX_SIZE = 64;
+function makeTexture(drawFn) {
+  const c = document.createElement('canvas');
+  c.width = c.height = TEX_SIZE;
+  const x = c.getContext('2d');
+  drawFn(x, TEX_SIZE);
+  return x.getImageData(0, 0, TEX_SIZE, TEX_SIZE);
+}
+
+const TEX_TILE = makeTexture((c, S) => {
+  c.fillStyle = '#e8e4d8';
+  c.fillRect(0,0,S,S);
+  for (let y=0; y<S; y+=16) {
+    for (let x=0; x<S; x+=16) {
+      const g = c.createLinearGradient(x, y, x, y+16);
+      g.addColorStop(0, '#f2eee2');
+      g.addColorStop(1, '#d8d4c8');
+      c.fillStyle = g;
+      c.fillRect(x+1, y+1, 14, 14);
+      c.fillStyle = 'rgba(255,255,255,0.3)';
+      c.fillRect(x+2, y+2, 10, 2);
+    }
+  }
+  c.fillStyle = '#8a8478';
+  for (let i=0;i<=S;i+=16) { c.fillRect(0, i, S, 1); c.fillRect(i, 0, 1, S); }
+});
+
+const TEX_BRICK = makeTexture((c, S) => {
+  c.fillStyle = '#3a1f15';
+  c.fillRect(0,0,S,S);
+  const brickH = 8, brickW = 16;
+  for (let row=0; row<S/brickH; row++) {
+    const offset = (row % 2) * (brickW/2);
+    for (let col=-1; col<S/brickW+1; col++) {
+      const x = col*brickW + offset;
+      const y = row*brickH;
+      const v = 40 + ((row*7 + col*13) % 30);
+      const g = c.createLinearGradient(x, y, x, y+brickH);
+      g.addColorStop(0, `rgb(${100+v},${50+v/2|0},${30+v/3|0})`);
+      g.addColorStop(1, `rgb(${70+v},${30+v/2|0},${20+v/3|0})`);
+      c.fillStyle = g;
+      c.fillRect(x+1, y+1, brickW-2, brickH-2);
+    }
+  }
+});
+
+const TEX_METAL = makeTexture((c, S) => {
+  const g = c.createLinearGradient(0,0,S,0);
+  g.addColorStop(0, '#8a8f98');
+  g.addColorStop(0.5, '#e0e4ec');
+  g.addColorStop(1, '#7a7f88');
+  c.fillStyle = g;
+  c.fillRect(0,0,S,S);
+  for (let i=0;i<20;i++) {
+    c.fillStyle = `rgba(255,255,255,${Math.random()*0.15})`;
+    c.fillRect(Math.random()*S, 0, 1, S);
+  }
+});
+
+const TEX_WOOD = makeTexture((c, S) => {
+  const g = c.createLinearGradient(0,0,0,S);
+  g.addColorStop(0, '#8b5a2b');
+  g.addColorStop(0.5, '#6b4423');
+  g.addColorStop(1, '#5a3818');
+  c.fillStyle = g;
+  c.fillRect(0,0,S,S);
+  for (let i=0;i<30;i++) {
+    const y = Math.random()*S;
+    c.strokeStyle = `rgba(${40+Math.random()*40|0},${20+Math.random()*20|0},10,${0.3+Math.random()*0.3})`;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(0, y);
+    c.bezierCurveTo(S/3, y+Math.random()*4-2, 2*S/3, y+Math.random()*4-2, S, y+Math.random()*4-2);
+    c.stroke();
+  }
+});
+
+const TEXTURES = [null, TEX_TILE, TEX_BRICK, TEX_METAL, TEX_WOOD];
+
+// ============================================================
+// STATE
+// ============================================================
+let state;
+
+function resetState() {
+  state = {
+    phase: 'menu',
+    player: { x: 10, y: 12, angle: -Math.PI/2, bobPhase: 0 },
+    orders: [],
+    score: 0,
+    reputation: REP_START,
+    combo: 0,
+    timeLeft: LEVEL_TIME,
+    ordersCompleted: 0,
+    ordersFailed: 0,
+    orderSpawnTimer: ORDER_SPAWN_INIT,
+    ordersSpawned: 0,
+    nextOrderId: 1,
+    selectedOrderId: null,
+    addedIngredients: [], // {id}
+    processedIngredients: new Set(), // ids that have been cooked
+    particles: [],
+    fireFlicker: 0,
+    adCooldown: 0,
+    adsWatched: 0,
+    scoreMultiplier: 1,
+    scoreMultiplierTimer: 0,
+  };
+}
+resetState();
+
+// ============================================================
+// INPUT
+// ============================================================
+const keys = {};
+let mouseDx = 0;
+let pointerLocked = false;
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Escape') {
+    if (state.phase === 'playing') setPhase('paused');
+    else if (state.phase === 'paused') setPhase('playing');
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+canvas.addEventListener('mousedown', () => {
+  if (!pointerLocked && state.phase === 'playing') {
+    canvas.requestPointerLock();
+  }
+});
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === canvas;
+});
+document.addEventListener('mousemove', e => {
+  if (pointerLocked && state.phase === 'playing') {
+    mouseDx += e.movementX;
+  }
+});
+
+// ============================================================
+// SCREENS
+// ============================================================
+const menuEl = document.getElementById('menu');
+const pauseEl = document.getElementById('pauseScreen');
+const endEl = document.getElementById('endScreen');
+const hudEl = document.getElementById('hud');
+const adModal = document.getElementById('adModal');
+
+function startGame() {
+  resetState();
+  setPhase('playing');
+  setTimeout(() => { try { canvas.requestPointerLock(); } catch(e){} }, 100);
+}
+
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('resumeBtn').addEventListener('click', () => {
+  setPhase('playing');
+  try { canvas.requestPointerLock(); } catch(e){}
+});
+document.getElementById('restartBtn').addEventListener('click', startGame);
+
+function setPhase(p) {
+  state.phase = p;
+  menuEl.classList.toggle('hidden', p !== 'menu');
+  pauseEl.classList.toggle('hidden', p !== 'paused');
+  endEl.classList.toggle('hidden', p !== 'win' && p !== 'lose');
+  hudEl.classList.toggle('active', p === 'playing' || p === 'paused');
+  if (p === 'win' || p === 'lose' || p === 'menu') {
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch(e){}
+  }
+  if (p === 'win' || p === 'lose') showEndScreen(p);
+}
+
+function showEndScreen(p) {
+  const t = document.getElementById('resultTitle');
+  const r = document.getElementById('resultReason');
+  const s = document.getElementById('resultStars');
+  const st = document.getElementById('resultStats');
+  if (p === 'win') {
+    t.textContent = 'УРОВЕНЬ ПРОЙДЕН!';
+    t.className = 'result-title win';
+    r.textContent = 'Отличная работа, шеф!';
+    const c = state.ordersCompleted;
+    let stars = 1;
+    if (c >= 10) stars = 2;
+    if (c >= 12) stars = 3;
+    s.innerHTML = [1,2,3].map(i => `<span class="star ${i<=stars?'on':''}">★</span>`).join('');
+  } else {
+    t.textContent = 'GAME OVER';
+    t.className = 'result-title lose';
+    let reason = '';
+    if (state.reputation <= 0) reason = '💔 Вас уволили — репутация на нуле.';
+    else if (state.timeLeft <= 0) reason = '⏰ Смена окончена, цель не достигнута.';
+    else reason = 'Что-то пошло не так...';
+    r.textContent = reason;
+    s.innerHTML = '';
+  }
+  st.innerHTML = `Очки: <span>${state.score}</span><br>Заказов: <span>${state.ordersCompleted}</span><br>Провалено: <span>${state.ordersFailed}</span><br>Рекламы: <span>${state.adsWatched}</span>`;
+}
+
+// ============================================================
+// FLOATING MESSAGES
+// ============================================================
+function floatMsg(text, color='#55ffdd') {
+  const el = document.createElement('div');
+  el.className = 'float-msg';
+  el.style.color = color;
+  el.style.top = (window.innerHeight * 0.4) + 'px';
+  el.textContent = text;
+  document.getElementById('game').appendChild(el);
+  setTimeout(() => el.remove(), 2000);
+}
+
+// ============================================================
+// PLAYER TURN
+// ============================================================
+function updatePlayer(dt) {
+  const p = state.player;
+  const TURN_SPEED = 2.2;
+  if (keys['ArrowLeft']) p.angle -= TURN_SPEED * dt;
+  if (keys['ArrowRight']) p.angle += TURN_SPEED * dt;
+  p.angle += mouseDx * 0.0022;
+  mouseDx = 0;
+  p.bobPhase += dt * 2;
+}
+
+// ============================================================
+// ORDERS
+// ============================================================
+function spawnOrder() {
+  const recipe = RECIPES[(Math.random()*RECIPES.length)|0];
+  state.orders.push({
+    id: state.nextOrderId++,
+    recipe,
+    timeLeft: ORDER_TIMEOUT,
+    timeTotal: ORDER_TIMEOUT,
+    status: 'active',
+  });
+  state.ordersSpawned++;
+  state.orderSpawnTimer = Math.max(5, ORDER_SPAWN_INTERVAL * Math.pow(0.95, state.ordersSpawned/3));
+}
+
+function updateOrders(dt) {
+  state.orderSpawnTimer -= dt;
+  if (state.orderSpawnTimer <= 0 && state.ordersSpawned < 25) {
+    const active = state.orders.filter(o => o.status === 'active').length;
+    if (active < ORDER_MAX) spawnOrder();
+    else state.orderSpawnTimer = 2;
+  }
+  for (const o of state.orders) {
+    if (o.status !== 'active') continue;
+    o.timeLeft -= dt;
+    if (o.timeLeft <= 0) {
+      o.status = 'failed';
+      o.finishedAt = performance.now();
+      state.ordersFailed++;
+      state.combo = 0;
+      state.reputation -= REP_FAIL_PENALTY;
+      floatMsg('✗ Заказ провален! -' + REP_FAIL_PENALTY + ' ♥', '#ff4757');
+      if (state.selectedOrderId === o.id) {
+        state.selectedOrderId = null;
+        state.addedIngredients = [];
+      }
+      if (state.reputation <= 0) {
+        state.reputation = 0;
+        setPhase('lose');
+        return;
+      }
+    }
+  }
+  state.orders = state.orders.filter(o => o.status === 'active' || (performance.now() - o.finishedAt < 1500));
+}
+
+// ============================================================
+// ASSEMBLY LOGIC
+// ============================================================
+function selectOrder(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order || order.status !== 'active') return;
+  if (state.selectedOrderId === orderId) return;
+  state.selectedOrderId = orderId;
+  state.addedIngredients = [];
+  renderAssembly();
+}
+
+function addIngredient(ingId) {
+  if (state.selectedOrderId === null) {
+    floatMsg('Сначала выберите заказ!', '#ffaa55');
+    return;
+  }
+  const order = state.orders.find(o => o.id === state.selectedOrderId);
+  if (!order) return;
+  // Проверить, нужен ли этот ингредиент и ещё не добавлен
+  const needed = order.recipe.ing.slice();
+  const added = state.addedIngredients.slice();
+  // Удалим уже добавленные из needed
+  for (const a of added) {
+    const idx = needed.indexOf(a);
+    if (idx >= 0) needed.splice(idx, 1);
+  }
+  if (!needed.includes(ingId)) {
+    floatMsg('Не нужно для этого блюда', '#ffaa55');
+    return;
+  }
+  state.addedIngredients.push(ingId);
+  floatMsg('+ ' + INGREDIENTS[ingId].name, '#88ff88');
+  renderAssembly();
+}
+
+function processIngredient(rawId) {
+  const def = INGREDIENTS[rawId];
+  if (!def || !def.needsCook) return;
+  if (state.processedIngredients.has(rawId)) {
+    floatMsg('Уже готово', '#ffaa55');
+    return;
+  }
+  state.processedIngredients.add(rawId);
+  floatMsg('🔥 ' + INGREDIENTS[def.cookedId].name + ' готово!', '#ff8a3d');
+  renderShelf();
+}
+
+function deliverOrder() {
+  if (state.selectedOrderId === null) return;
+  const order = state.orders.find(o => o.id === state.selectedOrderId);
+  if (!order) return;
+  // Проверка: все ингредиенты добавлены
+  const needed = order.recipe.ing.slice().sort();
+  const added = state.addedIngredients.slice().sort();
+  if (needed.length !== added.length || !needed.every((v,i) => v === added[i])) {
+    floatMsg('Блюдо не собрано!', '#ffaa55');
+    return;
+  }
+  // Успех
+  const timeRatio = order.timeLeft / order.timeTotal;
+  const base = order.recipe.points;
+  const speedBonus = Math.floor(base * timeRatio * 0.5);
+  const comboMult = 1 + Math.min(2, state.combo * 0.2);
+  const gained = Math.floor((base + speedBonus) * comboMult * state.scoreMultiplier);
+  state.score += gained;
+  state.combo++;
+  state.ordersCompleted++;
+  order.status = 'done';
+  order.finishedAt = performance.now();
+  state.selectedOrderId = null;
+  state.addedIngredients = [];
+  floatMsg('+' + gained + ' ★', '#55ffdd');
+  if (state.combo > 1) floatMsg('🔥 COMBO ×' + state.combo.toFixed(1), '#ffdd55');
+  // Particles
+  for (let i=0;i<15;i++) {
+    state.particles.push({
+      x: state.player.x, y: state.player.y - 0.5, z: 0.5,
+      vx: (Math.random()-0.5)*2, vy: (Math.random()-0.5)*2, vz: Math.random()*2+1,
+      life: 1.5, maxLife: 1.5,
+      color: ['#ffdd55','#ff6b35','#55ffdd','#ff55ff'][i%4],
+      size: 4,
+    });
+  }
+  if (state.ordersCompleted >= ORDER_TARGET) {
+    setTimeout(() => { if (state.phase === 'playing') setPhase('win'); }, 800);
+  }
+  renderAssembly();
+  renderOrders();
+}
+
+// ============================================================
+// AD SYSTEM
+// ============================================================
+const ADS = [
+  { emoji:'🥤', title:'ENERGY CHEF', desc:'Заряди свою кухню энергией!', reward:'+30 секунд', apply: () => { state.timeLeft += 30; } },
+  { emoji:'⭐', title:'GOLDEN SPATULA', desc:'Золотая лопатка для шефа!', reward:'+100 очков', apply: () => { state.score += 100; } },
+  { emoji:'🔥', title:'COMBO BOOST', desc:'Удвой своё комбо!', reward:'×2 очки на 30 сек', apply: () => { state.scoreMultiplier = 2; state.scoreMultiplierTimer = 30; } },
+  { emoji:'💎', title:'PREMIUM RECIPE', desc:'Эксклюзивный рецепт!', reward:'+20 репутации', apply: () => { state.reputation = Math.min(150, state.reputation + 20); } },
+  { emoji:'🍕', title:'PIZZA TIME', desc:'Пицца-вечеринка в ресторане!', reward:'+15 секунд и +50 очков', apply: () => { state.timeLeft += 15; state.score += 50; } },
+  { emoji:'🎮', title:'SUPER CHEF PRO', desc:'Стань супер-шефом!', reward:'Мгновенное комбо ×3', apply: () => { state.combo = 10; } },
+];
+
+let currentAd = null;
+let adTimer = 0;
+let adInterval = null;
+
+document.getElementById('adBtn').addEventListener('click', () => {
+  if (state.phase !== 'playing') return;
+  if (state.adCooldown > 0) {
+    floatMsg('Реклама перезаряжается: ' + Math.ceil(state.adCooldown) + 'с', '#ffaa55');
+    return;
+  }
+  openAd();
+});
+
+document.getElementById('adSkip').addEventListener('click', () => {
+  closeAd(false);
+});
+
+function openAd() {
+  currentAd = ADS[(Math.random()*ADS.length)|0];
+  document.getElementById('adEmoji').textContent = currentAd.emoji;
+  document.getElementById('adTitle').textContent = currentAd.title;
+  document.getElementById('adDesc').textContent = currentAd.desc;
+  document.getElementById('adReward').textContent = '🎁 Ваш бонус: ' + currentAd.reward;
+  adTimer = 5;
+  document.getElementById('adTimerText').textContent = '5';
+  document.getElementById('adTimerFill').style.width = '0%';
+  adModal.classList.remove('hidden');
+  if (document.pointerLockElement) try { document.exitPointerLock(); } catch(e){}
+  if (adInterval) clearInterval(adInterval);
+  adInterval = setInterval(() => {
+    adTimer -= 0.1;
+    const pct = Math.max(0, Math.min(100, (1 - adTimer/5) * 100));
+    document.getElementById('adTimerFill').style.width = pct + '%';
+    document.getElementById('adTimerText').textContent = Math.max(0, Math.ceil(adTimer));
+    if (adTimer <= 0) {
+      closeAd(true);
+    }
+  }, 100);
+}
+
+function closeAd(watched) {
+  if (adInterval) { clearInterval(adInterval); adInterval = null; }
+  adModal.classList.add('hidden');
+  if (watched && currentAd) {
+    currentAd.apply();
+    state.adsWatched++;
+    state.adCooldown = 45; // 45 сек до след. рекламы
+    floatMsg('🎁 Бонус получен: ' + currentAd.reward, '#ffd27a');
+  }
+  currentAd = null;
+  if (state.phase === 'playing') {
+    setTimeout(() => { try { canvas.requestPointerLock(); } catch(e){} }, 100);
+  }
+}
+
+// ============================================================
+// UPDATE
+// ============================================================
+function update(dt) {
+  if (state.phase !== 'playing') return;
+
+  updatePlayer(dt);
+
+  state.timeLeft -= dt;
+  if (state.timeLeft <= 0) {
+    state.timeLeft = 0;
+    if (state.ordersCompleted < ORDER_TARGET) setPhase('lose');
+    return;
+  }
+
+  if (state.adCooldown > 0) state.adCooldown -= dt;
+  if (state.scoreMultiplierTimer > 0) {
+    state.scoreMultiplierTimer -= dt;
+    if (state.scoreMultiplierTimer <= 0) {
+      state.scoreMultiplier = 1;
+      floatMsg('×2 очки закончились', '#ffaa55');
+    }
+  }
+
+  updateOrders(dt);
+
+  // Particles
+  for (const pt of state.particles) {
+    pt.life -= dt;
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.z += (pt.vz || 0) * dt;
+    if (pt.vz !== undefined) pt.vz -= 2 * dt;
+  }
+  state.particles = state.particles.filter(p => p.life > 0);
+  state.fireFlicker += dt;
+
+  // HUD updates
+  updateHUD();
+}
+
+// ============================================================
+// HUD RENDER (DOM)
+// ============================================================
+function updateHUD() {
+  document.getElementById('valTime').textContent = formatTime(state.timeLeft);
+  document.getElementById('valScore').textContent = state.score;
+  document.getElementById('valRep').textContent = state.reputation;
+  document.getElementById('valGoal').textContent = state.ordersCompleted + ' / ' + ORDER_TARGET;
+  const timeStat = document.getElementById('statTime');
+  timeStat.classList.toggle('urgent', state.timeLeft < 30);
+  const repStat = document.getElementById('statRep');
+  repStat.classList.toggle('low', state.reputation <= 30);
+  const comboStat = document.getElementById('statCombo');
+  if (state.combo > 1) {
+    comboStat.style.display = 'flex';
+    document.getElementById('valCombo').textContent = '×' + (1 + Math.min(2, state.combo * 0.2)).toFixed(1);
+  } else {
+    comboStat.style.display = 'none';
+  }
+  // Ad button cooldown
+  const adBtn = document.getElementById('adBtn');
+  if (state.adCooldown > 0) {
+    adBtn.style.opacity = '0.5';
+    adBtn.querySelector('.bonus').textContent = Math.ceil(state.adCooldown) + 'с';
+  } else {
+    adBtn.style.opacity = '1';
+    adBtn.querySelector('.bonus').textContent = '+бонус!';
+  }
+  if (state.scoreMultiplier > 1) {
+    adBtn.style.boxShadow = '0 0 30px rgba(255,210,122,0.8)';
+  } else {
+    adBtn.style.boxShadow = '';
+  }
+
+  renderOrders();
+}
+
+function renderOrders() {
+  const panel = document.getElementById('ordersPanel');
+  const active = state.orders.filter(o => o.status === 'active');
+  // Only rebuild if changed
+  const currentIds = active.map(o => o.id).join(',');
+  if (panel.dataset.ids === currentIds && !panel.dataset.force) {
+    // just update times
+    active.forEach(o => {
+      const card = document.getElementById('order-' + o.id);
+      if (!card) return;
+      const urgent = o.timeLeft < o.timeTotal * 0.3;
+      const critical = o.timeLeft < o.timeTotal * 0.15;
+      card.classList.toggle('urgent', urgent && !critical);
+      card.classList.toggle('critical', critical);
+      card.classList.toggle('selected', state.selectedOrderId === o.id);
+      card.querySelector('.order-time').textContent = formatTime(o.timeLeft);
+      card.querySelector('.order-bar-fill').style.width = (o.timeLeft / o.timeTotal * 100) + '%';
+    });
+    return;
+  }
+  panel.dataset.ids = currentIds;
+  panel.dataset.force = '';
+  panel.innerHTML = '';
+  active.forEach(o => {
+    const urgent = o.timeLeft < o.timeTotal * 0.3;
+    const critical = o.timeLeft < o.timeTotal * 0.15;
+    const card = document.createElement('div');
+    card.className = 'order-card' + (critical ? ' critical' : (urgent ? ' urgent' : '')) + (state.selectedOrderId === o.id ? ' selected' : '');
+    card.id = 'order-' + o.id;
+    card.innerHTML = `
+      <div class="order-head">
+        <span class="order-icon">${o.recipe.icon}</span>
+        <span class="order-name">${o.recipe.name}</span>
+        <span class="order-time">${formatTime(o.timeLeft)}</span>
+      </div>
+      <div class="order-ings">${o.recipe.ing.map(id => INGREDIENTS[id].emoji + INGREDIENTS[id].name).join(' • ')}</div>
+      <div class="order-bar"><div class="order-bar-fill" style="width:${o.timeLeft/o.timeTotal*100}%"></div></div>
+    `;
+    card.addEventListener('click', () => selectOrder(o.id));
+    panel.appendChild(card);
+  });
+}
+
+function renderAssembly() {
+  const cur = document.getElementById('currentOrder');
+  const cookBtn = document.getElementById('cookBtn');
+  if (state.selectedOrderId === null) {
+    cur.className = 'current-order empty';
+    cur.innerHTML = '<div style="flex:1; text-align:center;"><div class="label">← Выберите заказ справа, чтобы начать сборку</div></div>';
+    cookBtn.disabled = true;
+    return;
+  }
+  const order = state.orders.find(o => o.id === state.selectedOrderId);
+  if (!order) {
+    state.selectedOrderId = null;
+    state.addedIngredients = [];
+    renderAssembly();
+    return;
+  }
+  cur.className = 'current-order';
+  const needed = order.recipe.ing;
+  const added = state.addedIngredients.slice();
+  let html = `<div style="display:flex;align-items:center;gap:10px;"><span style="font-size:40px;">${order.recipe.icon}</span><div style="flex:1;"><div style="font-weight:700;font-size:16px;">${order.recipe.name}</div><div class="recipe-ings">`;
+  // Track which needed slots are filled
+  const addedCopy = added.slice();
+  for (const ingId of needed) {
+    const idx = addedCopy.indexOf(ingId);
+    const isAdded = idx >= 0;
+    if (isAdded) addedCopy.splice(idx, 1);
+    const def = INGREDIENTS[ingId];
+    html += `<div class="recipe-ing ${isAdded?'added':''}">
+      <span>${def.emoji}</span>
+      ${isAdded ? '<span class="check">✓</span>' : ''}
+    </div>`;
+  }
+  html += `</div></div></div>`;
+  cur.innerHTML = html;
+
+  // Cook button
+  const allAdded = needed.length === added.length && needed.slice().sort().join(',') === added.slice().sort().join(',');
+  cookBtn.disabled = !allAdded;
+}
+
+function renderShelf() {
+  const shelf = document.getElementById('ingShelf');
+  shelf.innerHTML = '';
+  // Process buttons first
+  const processable = ['meat_raw', 'pasta_raw'];
+  for (const rawId of processable) {
+    const def = INGREDIENTS[rawId];
+    const cooked = state.processedIngredients.has(rawId);
+    const btn = document.createElement('div');
+    btn.className = 'ing-btn process' + (cooked ? ' cooked' : '');
+    btn.innerHTML = `<span class="emoji">${cooked ? '🔥' : '⚡'}</span><span class="name">${cooked ? 'Готово' : 'Жарить/Варить'}</span>`;
+    btn.title = cooked ? INGREDIENTS[def.cookedId].name + ' готов(о)' : 'Приготовить ' + def.name;
+    if (!cooked) {
+      btn.addEventListener('click', () => processIngredient(rawId));
+    }
+    shelf.appendChild(btn);
+  }
+  // Separator
+  const sep = document.createElement('div');
+  sep.style.cssText = 'width:2px;background:rgba(255,179,71,0.3);margin:0 5px;';
+  shelf.appendChild(sep);
+  // Ingredients
+  const available = ['bun','meat_cooked','meat_raw','cheese','lettuce','tomato','pasta_cooked','pasta_raw','sauce'];
+  for (const id of available) {
+    const def = INGREDIENTS[id];
+    // Skip raw if cooked version available via process
+    if (def.isCooked && !state.processedIngredients.has(id.replace('_cooked','_raw'))) {
+      // show cooked only if processed
+      // Actually: we want to show cooked version only if processed, raw otherwise
+    }
+    const isRaw = def.needsCook;
+    const isCookedVersion = def.isCooked;
+    if (isRaw) {
+      // Show raw only if not yet processed
+      if (state.processedIngredients.has(id)) continue;
+    }
+    if (isCookedVersion) {
+      // Show cooked only if processed
+      const rawId = id.replace('_cooked','_raw');
+      if (!state.processedIngredients.has(rawId)) continue;
+    }
+    const btn = document.createElement('div');
+    btn.className = 'ing-btn';
+    btn.innerHTML = `<span class="emoji">${def.emoji}</span><span class="name">${def.name}</span>`;
+    btn.addEventListener('click', () => addIngredient(id));
+    shelf.appendChild(btn);
+  }
+}
+
+// ============================================================
+// RAYCASTING
+// ============================================================
+const zBuffer = new Float32Array(RW);
+
+function sampleTexture(tex, u, v) {
+  const tx = ((u * TEX_SIZE) | 0) & (TEX_SIZE-1);
+  const ty = ((v * TEX_SIZE) | 0) & (TEX_SIZE-1);
+  const idx = (ty * TEX_SIZE + tx) * 4;
+  return [tex.data[idx], tex.data[idx+1], tex.data[idx+2]];
+}
+
+function castRays() {
+  const p = state.player;
+
+  const ceilGrad = bctx.createLinearGradient(0, 0, 0, RH/2);
+  ceilGrad.addColorStop(0, '#1a1510');
+  ceilGrad.addColorStop(1, '#2a2018');
+  bctx.fillStyle = ceilGrad;
+  bctx.fillRect(0, 0, RW, RH/2);
+
+  const floorGrad = bctx.createLinearGradient(0, RH/2, 0, RH);
+  floorGrad.addColorStop(0, '#2a2018');
+  floorGrad.addColorStop(1, '#0a0604');
+  bctx.fillStyle = floorGrad;
+  bctx.fillRect(0, RH/2, RW, RH/2);
+
+  for (let col = 0; col < RW; col++) {
+    const rayAngle = p.angle - FOV/2 + (col / RW) * FOV;
+    const rayDirX = Math.cos(rayAngle);
+    const rayDirY = Math.sin(rayAngle);
+
+    let mapX = p.x | 0, mapY = p.y | 0;
+    const deltaDistX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
+    const deltaDistY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
+    let stepX, stepY, sideDistX, sideDistY;
+
+    if (rayDirX < 0) { stepX = -1; sideDistX = (p.x - mapX) * deltaDistX; }
+    else { stepX = 1; sideDistX = (mapX + 1 - p.x) * deltaDistX; }
+    if (rayDirY < 0) { stepY = -1; sideDistY = (p.y - mapY) * deltaDistY; }
+    else { stepY = 1; sideDistY = (mapY + 1 - p.y) * deltaDistY; }
+
+    let hit = 0, side = 0, dist = 0;
+    let safety = 0;
+    while (!hit && safety++ < 64) {
+      if (sideDistX < sideDistY) {
+        sideDistX += deltaDistX; mapX += stepX; side = 0;
+      } else {
+        sideDistY += deltaDistY; mapY += stepY; side = 1;
+      }
+      if (mapX<0||mapY<0||mapX>=MAP_W||mapY>=MAP_H) { hit = 1; break; }
+      if (mapAt(mapX, mapY) !== 0) hit = 1;
+    }
+
+    if (side === 0) dist = sideDistX - deltaDistX;
+    else dist = sideDistY - deltaDistY;
+    if (dist < 0.01) dist = 0.01;
+
+    const corrected = dist * Math.cos(rayAngle - p.angle);
+    zBuffer[col] = corrected;
+
+    const wallHeight = Math.min(RH * 2, (RH / corrected) | 0);
+    const drawStart = Math.max(0, (RH/2 - wallHeight/2) | 0);
+    const drawEnd = Math.min(RH, (RH/2 + wallHeight/2) | 0);
+
+    let wallX;
+    if (side === 0) wallX = p.y + dist * rayDirY;
+    else wallX = p.x + dist * rayDirX;
+    wallX -= Math.floor(wallX);
+
+    const texType = mapAt(mapX, mapY);
+    const tex = TEXTURES[texType] || TEX_TILE;
+
+    let shade = 1 - Math.min(1, corrected / MAX_DEPTH);
+    shade = 0.25 + shade * 0.75;
+    if (side === 1) shade *= 0.7;
+
+    const h = drawEnd - drawStart;
+    const step = Math.max(1, (h / 32) | 0);
+    for (let y = drawStart; y < drawEnd; y += step) {
+      const v = (y - drawStart) / h;
+      const [r, g, b] = sampleTexture(tex, wallX, v);
+      bctx.fillStyle = `rgb(${(r*shade)|0},${(g*shade)|0},${(b*shade)|0})`;
+      bctx.fillRect(col, y, 1, step);
+    }
+  }
+}
+
+function drawSprites() {
+  const p = state.player;
+  const sprites = [];
+  // Decor: kitchen objects at fixed positions
+  const decor = [
+    { x:2.5, y:2.5, type:'fridge' },
+    { x:17.5, y:2.5, type:'shelf' },
+    { x:2.5, y:4.5, type:'stove' },
+    { x:5.5, y:4.5, type:'pot' },
+    { x:17.5, y:4.5, type:'board' },
+    { x:9.5, y:9.5, type:'table' },
+    { x:15.5, y:9.5, type:'delivery' },
+  ];
+  for (const d of decor) sprites.push({ x:d.x, y:d.y, kind:'decor', data:d });
+  for (const pt of state.particles) sprites.push({ x:pt.x, y:pt.y, z:pt.z||0.5, kind:'particle', data:pt });
+
+  for (const s of sprites) s.dist = (s.x-p.x)**2 + (s.y-p.y)**2;
+  sprites.sort((a,b) => b.dist - a.dist);
+
+  const cosA = Math.cos(-p.angle), sinA = Math.sin(-p.angle);
+  for (const s of sprites) {
+    const dx = s.x - p.x, dy = s.y - p.y;
+    const tx = dx * cosA - dy * sinA;
+    const ty = dx * sinA + dy * cosA;
+    if (tx <= 0.15) continue;
+    const screenX = (RW/2) + (ty / tx) * (RW/2) / Math.tan(FOV/2);
+    const size = (RH / tx);
+    if (s.kind === 'decor') {
+      const w = size * 0.95, h = size * 0.95;
+      drawDecor(s.data, screenX - w/2, RH/2 - h/2 + size*0.05, w, h, tx);
+    } else if (s.kind === 'particle') {
+      const pt = s.data;
+      const sz = (pt.size || 3) * (RH / tx) / 12;
+      const alpha = Math.min(1, pt.life / pt.maxLife);
+      const screenY = RH/2 - (pt.z - 0.5) * size;
+      const col = screenX | 0;
+      if (col >= 0 && col < RW && tx < zBuffer[col]) {
+        bctx.fillStyle = pt.color;
+        bctx.globalAlpha = alpha * 0.75;
+        bctx.beginPath();
+        bctx.arc(screenX, screenY, sz, 0, Math.PI*2);
+        bctx.fill();
+        bctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+function drawDecor(obj, sx, sy, w, h, depth) {
+  const col = (sx + w/2) | 0;
+  if (col >= 0 && col < RW && depth >= zBuffer[col]) return;
+  const shade = Math.max(0.35, 1 - depth / MAX_DEPTH);
+
+  bctx.fillStyle = 'rgba(0,0,0,0.4)';
+  bctx.beginPath();
+  bctx.ellipse(sx + w/2, sy + h*0.95, w*0.45, h*0.05, 0, 0, Math.PI*2);
+  bctx.fill();
+
+  if (obj.type === 'fridge') {
+    const g = bctx.createLinearGradient(sx, sy, sx+w, sy);
+    g.addColorStop(0, `rgb(${(140*shade)|0},${(145*shade)|0},${(155*shade)|0})`);
+    g.addColorStop(0.5, `rgb(${(210*shade)|0},${(215*shade)|0},${(225*shade)|0})`);
+    g.addColorStop(1, `rgb(${(120*shade)|0},${(125*shade)|0},${(135*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy, w, h);
+    bctx.fillStyle = `rgba(0,0,0,${0.3*shade})`;
+    bctx.fillRect(sx, sy + h*0.55, w, 2);
+    bctx.fillStyle = `rgb(${(60*shade)|0},${(65*shade)|0},${(75*shade)|0})`;
+    bctx.fillRect(sx + w*0.82, sy + h*0.2, w*0.05, h*0.2);
+    bctx.fillRect(sx + w*0.82, sy + h*0.65, w*0.05, h*0.2);
+    bctx.fillStyle = `rgba(100,180,255,${0.8*shade})`;
+    bctx.font = `bold ${Math.max(10, w*0.2)|0}px sans-serif`;
+    bctx.textAlign = 'center';
+    bctx.fillText('❄', sx + w/2, sy + h*0.18);
+  }
+  else if (obj.type === 'shelf') {
+    const g = bctx.createLinearGradient(sx, sy, sx, sy+h);
+    g.addColorStop(0, `rgb(${(130*shade)|0},${(85*shade)|0},${(50*shade)|0})`);
+    g.addColorStop(1, `rgb(${(90*shade)|0},${(55*shade)|0},${(30*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy, w, h);
+    bctx.fillStyle = `rgb(${(70*shade)|0},${(45*shade)|0},${(25*shade)|0})`;
+    bctx.fillRect(sx, sy + h*0.33, w, 3);
+    bctx.fillRect(sx, sy + h*0.66, w, 3);
+    const jars = [{c:'#f5deb3', x:0.15},{c:'#e67e22', x:0.4},{c:'#f5c97a', x:0.65}];
+    for (const j of jars) {
+      const jx = sx + w*j.x, jy = sy + h*0.08, jw = w*0.18, jh = h*0.22;
+      bctx.fillStyle = `rgba(200,220,240,${0.4*shade})`;
+      bctx.fillRect(jx, jy, jw, jh);
+      bctx.fillStyle = j.c;
+      bctx.globalAlpha = shade;
+      bctx.fillRect(jx+2, jy+jh*0.3, jw-4, jh*0.65);
+      bctx.globalAlpha = 1;
+    }
+  }
+  else if (obj.type === 'stove') {
+    const g = bctx.createLinearGradient(sx, sy, sx, sy+h);
+    g.addColorStop(0, `rgb(${(50*shade)|0},${(50*shade)|0},${(55*shade)|0})`);
+    g.addColorStop(1, `rgb(${(30*shade)|0},${(30*shade)|0},${(35*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy, w, h);
+    bctx.fillStyle = `rgb(${(20*shade)|0},${(20*shade)|0},${(25*shade)|0})`;
+    bctx.fillRect(sx + w*0.05, sy + h*0.1, w*0.9, h*0.8);
+    for (let i=0;i<2;i++) {
+      const cx = sx + w*(0.3 + i*0.4), cy = sy + h*0.5, r = w*0.13;
+      const flicker = Math.sin(state.fireFlicker * 15 + i) * 0.3 + 0.7;
+      bctx.fillStyle = `rgba(255,${(100+Math.random()*80)|0},0,${0.6*flicker*shade})`;
+      for (let f=0; f<4; f++) {
+        const fx = cx - r*0.8 + Math.random()*r*1.6;
+        const fy = cy + r*0.5 + Math.random()*r*0.3;
+        bctx.fillRect(fx, fy, 2, 3+Math.random()*3);
+      }
+      bctx.fillStyle = `rgb(${(15*shade)|0},${(15*shade)|0},${(20*shade)|0})`;
+      bctx.beginPath();
+      bctx.arc(cx, cy, r, 0, Math.PI*2);
+      bctx.fill();
+    }
+  }
+  else if (obj.type === 'pot') {
+    const cx = sx + w/2, cy = sy + h*0.6, rw = w*0.4, rh = h*0.35;
+    const g = bctx.createLinearGradient(cx-rw, cy, cx+rw, cy);
+    g.addColorStop(0, `rgb(${(100*shade)|0},${(105*shade)|0},${(115*shade)|0})`);
+    g.addColorStop(0.5, `rgb(${(180*shade)|0},${(185*shade)|0},${(195*shade)|0})`);
+    g.addColorStop(1, `rgb(${(80*shade)|0},${(85*shade)|0},${(95*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.beginPath();
+    bctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI*2);
+    bctx.fill();
+    bctx.fillStyle = `rgba(100,150,200,${0.7*shade})`;
+    bctx.beginPath();
+    bctx.ellipse(cx, cy - rh*0.3, rw*0.9, rh*0.3, 0, 0, Math.PI*2);
+    bctx.fill();
+  }
+  else if (obj.type === 'board') {
+    const g = bctx.createLinearGradient(sx, sy+h*0.4, sx, sy+h);
+    g.addColorStop(0, `rgb(${(200*shade)|0},${(160*shade)|0},${(100*shade)|0})`);
+    g.addColorStop(1, `rgb(${(140*shade)|0},${(100*shade)|0},${(60*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy + h*0.4, w, h*0.55);
+    bctx.fillStyle = `rgb(${(220*shade)|0},${(225*shade)|0},${(235*shade)|0})`;
+    bctx.beginPath();
+    bctx.moveTo(sx + w*0.5, sy + h*0.35);
+    bctx.lineTo(sx + w*0.85, sy + h*0.43);
+    bctx.lineTo(sx + w*0.85, sy + h*0.47);
+    bctx.lineTo(sx + w*0.5, sy + h*0.43);
+    bctx.closePath();
+    bctx.fill();
+  }
+  else if (obj.type === 'table') {
+    const g = bctx.createLinearGradient(sx, sy+h*0.4, sx, sy+h);
+    g.addColorStop(0, `rgb(${(240*shade)|0},${(235*shade)|0},${(220*shade)|0})`);
+    g.addColorStop(1, `rgb(${(180*shade)|0},${(175*shade)|0},${(160*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy + h*0.4, w, h*0.55);
+  }
+  else if (obj.type === 'delivery') {
+    const g = bctx.createLinearGradient(sx, sy, sx, sy+h);
+    g.addColorStop(0, `rgb(${(120*shade)|0},${(90*shade)|0},${(60*shade)|0})`);
+    g.addColorStop(1, `rgb(${(80*shade)|0},${(60*shade)|0},${(40*shade)|0})`);
+    bctx.fillStyle = g;
+    bctx.fillRect(sx, sy, w, h);
+    const active = state.orders.some(o => o.status === 'active');
+    const pulse = active ? (Math.sin(state.fireFlicker*3)*0.2 + 0.8) : 0.6;
+    const wg = bctx.createRadialGradient(sx+w/2, sy+h*0.4, 0, sx+w/2, sy+h*0.4, w*0.6);
+    wg.addColorStop(0, `rgba(255,220,150,${pulse*shade})`);
+    wg.addColorStop(1, `rgba(180,120,60,${0.3*shade})`);
+    bctx.fillStyle = wg;
+    bctx.fillRect(sx + w*0.1, sy + h*0.15, w*0.8, h*0.5);
+    bctx.fillStyle = `rgba(255,80,80,${0.9*shade})`;
+    bctx.font = `bold ${Math.max(12, w*0.22)|0}px sans-serif`;
+    bctx.textAlign = 'center';
+    bctx.fillText('OUT', sx + w/2, sy + h*0.48);
+  }
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function render() {
+  bctx.clearRect(0, 0, RW, RH);
+  if (state.phase === 'playing' || state.phase === 'paused') {
+    castRays();
+    drawSprites();
+  } else {
+    bctx.fillStyle = '#0a0505';
+    bctx.fillRect(0, 0, RW, RH);
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min(canvas.width / RW, canvas.height / RH);
+  const dw = RW * scale, dh = RH * scale;
+  const dx = (canvas.width - dw) / 2, dy = (canvas.height - dh) / 2;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf, dx, dy, dw, dh);
+}
+
+function formatTime(t) {
+  if (t < 0) t = 0;
+  const m = (t/60)|0;
+  const s = (t%60)|0;
+  return m + ':' + (s<10?'0':'') + s;
+}
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+document.getElementById('cookBtn').addEventListener('click', deliverOrder);
+
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000);
+  lastT = t;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+// Initial render of shelf
+renderShelf();
+renderAssembly();
+
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
